@@ -15,13 +15,13 @@ Hook 系统：捕获 Transformer decoder 层中的中间激活值。
   每次 forward 捕获的 tensor 形状为 [batch, seq, hidden]。
   多个 batch 的结果沿 dim=0 拼接，最终保存为单个文件（包含所有校准样本）。
 """
+
 import os
 from typing import Dict, List, Literal, Optional
 
 import torch
 
 from .utils import logger
-
 
 CollectMode = Literal["layer_wise", "module_wise"]
 
@@ -40,21 +40,15 @@ def _find_submodule(layer: torch.nn.Module, candidates: list[str]) -> Optional[t
 
 
 def _get_input_layernorm(layer: torch.nn.Module) -> Optional[torch.nn.Module]:
-    return _find_submodule(layer, [
-        "input_layernorm", "ln_1", "norm1", "self_attn_layer_norm", "input_norm"
-    ])
+    return _find_submodule(layer, ["input_layernorm", "ln_1", "norm1", "self_attn_layer_norm", "input_norm"])
 
 
 def _get_post_attn_layernorm(layer: torch.nn.Module) -> Optional[torch.nn.Module]:
-    return _find_submodule(layer, [
-        "post_attention_layernorm", "ln_2", "norm2", "final_layer_norm", "post_attn_norm"
-    ])
+    return _find_submodule(layer, ["post_attention_layernorm", "ln_2", "norm2", "final_layer_norm", "post_attn_norm"])
 
 
 def _get_mlp(layer: torch.nn.Module) -> Optional[torch.nn.Module]:
-    return _find_submodule(layer, [
-        "mlp", "feed_forward", "ffn", "fc2_block"
-    ])
+    return _find_submodule(layer, ["mlp", "feed_forward", "ffn", "fc2_block"])
 
 
 class ActivationCollector:
@@ -107,6 +101,7 @@ class ActivationCollector:
                 t = output[0] if isinstance(output, tuple) else output
             # 每次 forward 覆盖当前 batch 的捕获值
             self._captured[key] = t.detach().cpu()
+
         return hook
 
     def accumulate(self):
@@ -140,9 +135,7 @@ class ActivationCollector:
         for key, tensors in self._accum.items():
             merged = torch.cat(tensors, dim=0)
             torch.save(merged, os.path.join(self.save_dir, f"{key}.pt"))
-            logger.debug(
-                f"已保存 layer{self.layer_idx}/{key}.pt，shape={merged.shape}"
-            )
+            logger.debug(f"已保存 layer{self.layer_idx}/{key}.pt，shape={merged.shape}")
             del merged, tensors
         self._accum.clear()
 
@@ -172,7 +165,7 @@ def build_collectors(
     last = num_layers - 1
     collectors = {}
     for i in range(num_layers):
-        is_last = (i == last)
+        is_last = i == last
         if mode == "layer_wise":
             collect_r1 = is_last
             collect_r2 = is_last

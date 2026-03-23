@@ -7,12 +7,12 @@
 - 中间张量（scale、zero_point、float_int）用后立即 del，降低内存峰值
 - 最终量化权重存储在 CPU 上
 """
+
 from typing import Literal, Optional, Tuple
 
 import torch
 
 from .utils import logger
-
 
 QuantAlgo = Literal["minmax", "ssz"]
 QuantMode = Literal["w8a8_per_channel", "w4a8_per_channel", "w8a8_per_group"]
@@ -21,6 +21,7 @@ QuantMode = Literal["w8a8_per_channel", "w4a8_per_channel", "w8a8_per_group"]
 # ──────────────────────────────────────────────
 # 内部工具
 # ──────────────────────────────────────────────
+
 
 def _get_qrange(bits: int, symmetric: bool) -> Tuple[int, int]:
     """返回量化范围 (q_min, q_max)。"""
@@ -37,8 +38,7 @@ def _reshape_for_group(w: torch.Tensor, group_size: int) -> torch.Tensor:
     以便对每个 group 独立计算量化参数。
     """
     *leading, in_features = w.shape
-    assert in_features % group_size == 0, \
-        f"in_features={in_features} 不能被 group_size={group_size} 整除"
+    assert in_features % group_size == 0, f"in_features={in_features} 不能被 group_size={group_size} 整除"
     num_groups = in_features // group_size
     return w.reshape(*leading, num_groups, group_size)
 
@@ -46,6 +46,7 @@ def _reshape_for_group(w: torch.Tensor, group_size: int) -> torch.Tensor:
 # ──────────────────────────────────────────────
 # MinMax 量化参数计算
 # ──────────────────────────────────────────────
+
 
 def _minmax_scale_zero(
     w: torch.Tensor,
@@ -79,6 +80,7 @@ def _minmax_scale_zero(
 # ──────────────────────────────────────────────
 # SSZ（Step-Size）量化参数计算
 # ──────────────────────────────────────────────
+
 
 def _ssz_scale_zero(
     w: torch.Tensor,
@@ -115,6 +117,7 @@ def _ssz_scale_zero(
 # 核心伪量化函数
 # ──────────────────────────────────────────────
 
+
 def _fake_quantize(
     w: torch.Tensor,
     scale: torch.Tensor,
@@ -140,6 +143,7 @@ def _fake_quantize(
 # ──────────────────────────────────────────────
 # 公开 API
 # ──────────────────────────────────────────────
+
 
 def fake_quantize_weight(
     w: torch.Tensor,

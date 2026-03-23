@@ -13,10 +13,9 @@ from typing import Dict, List, Optional
 import torch
 from transformers import AutoTokenizer
 
-from .hooks import CollectMode, ActivationCollector, build_collectors
+from .hooks import ActivationCollector, CollectMode, build_collectors
 from .loader import LazyModelLoader
-from .utils import get_data_generator, logger, timer, memory_monitor
-
+from .utils import get_data_generator, logger, memory_monitor, timer
 
 # ──────────────────────────────────────────────
 # Catcher：捕获 decoder 层的全局输入参数
@@ -60,9 +59,7 @@ def _capture_layer_kwargs(loader: LazyModelLoader, input_ids: torch.Tensor) -> D
     finally:
         setattr(loader._layer_parent, loader._layer_attr, loader._layers)
 
-    kwargs = {
-        k: v for k, v in (catcher.captured_kwargs or {}).items() if k != "hidden_states"
-    }
+    kwargs = {k: v for k, v in (catcher.captured_kwargs or {}).items() if k != "hidden_states"}
     loader.unload_layer(0)
     return kwargs
 
@@ -159,9 +156,7 @@ def run(cfg: RunConfig):
     logger.info(f"embedding 预计算完成，hidden_states shape={all_hidden.shape}")
 
     # ── Phase 2：Layer-Major 逐层处理 ────────────
-    collectors: Dict[int, ActivationCollector] = build_collectors(
-        num_layers, cfg.save_dir, cfg.mode
-    )
+    collectors: Dict[int, ActivationCollector] = build_collectors(num_layers, cfg.save_dir, cfg.mode)
 
     # all_hidden 在层间传递，每层处理完后原地更新
     # 形状始终为 [N, seq_len, H]
@@ -235,20 +230,14 @@ def _adapt_kwargs(layer_kwargs: Dict, batch_size: int) -> Dict:
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(
-        description="Transformer 激活采集工具（Layer-Major）"
-    )
+    parser = argparse.ArgumentParser(description="Transformer 激活采集工具（Layer-Major）")
     parser.add_argument("model_path", help="HuggingFace 模型路径或名称")
     parser.add_argument("--save-dir", default="tensors")
-    parser.add_argument(
-        "--mode", choices=["layer_wise", "module_wise"], default="layer_wise"
-    )
+    parser.add_argument("--mode", choices=["layer_wise", "module_wise"], default="layer_wise")
     parser.add_argument("--seq-len", type=int, default=128)
     parser.add_argument("--n-samples", type=int, default=128)
     parser.add_argument("--batch-size", type=int, default=32)
-    parser.add_argument(
-        "--data-source", choices=["dummy", "txt", "json", "jsonl"], default="dummy"
-    )
+    parser.add_argument("--data-source", choices=["dummy", "txt", "json", "jsonl"], default="dummy")
     parser.add_argument("--data-path", default=None)
     args = parser.parse_args()
 

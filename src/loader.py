@@ -2,13 +2,14 @@
 懒加载模型框架：仅在需要时将单层权重加载到 CPU，其余时间保持 meta 设备状态。
 """
 
-import gc
 import contextlib
+import gc
 from typing import Optional
 
 import torch
 from accelerate import init_empty_weights, load_checkpoint_and_dispatch
 from transformers import AutoConfig, AutoModelForCausalLM
+
 from .utils import logger
 
 
@@ -58,9 +59,7 @@ class LazyModelLoader:
 
         # 定位 decoder 层容器
         logger.info("正在定位 decoder 层...")
-        self._layer_parent, self._layer_attr, self._layers = _find_decoder_layers(
-            self.model
-        )
+        self._layer_parent, self._layer_attr, self._layers = _find_decoder_layers(self.model)
         logger.info(f"成功定位 decoder 层，共 {len(self._layers)} 层")
         self.num_layers = len(self._layers)
 
@@ -74,8 +73,6 @@ class LazyModelLoader:
         """将 embedding、final norm、lm_head 等非 decoder 权重加载到 CPU。"""
         # 使用 accelerate 按模块名过滤加载
         # 先收集需要跳过的模块名前缀（即所有 decoder 层）
-        layer_prefix = f"{self._layer_attr}"  # e.g. "layers"
-
         # 通过 load_checkpoint_and_dispatch 仅映射非 decoder 部分到 cpu
         # 构造 device_map：非 decoder -> cpu，decoder -> meta（不加载）
         device_map = {}
@@ -95,12 +92,7 @@ class LazyModelLoader:
                 device_map[name] = "cpu"
             else:
                 device_map[name] = "meta"
-        logger.info(
-            f"Device map 覆盖率: {len(device_map)} / {len(list(self.model.named_parameters()))}"
-        )
-        logger.info(
-            f"{set(device_map.keys()) - set(list(self.model.named_parameters()))} 模块未在 device_map 中明确指定，默认为 meta"
-        )
+        logger.info(f"Device map 覆盖率: {len(device_map)} / {len(list(self.model.named_parameters()))}")
         # 实际加载：使用 accelerate 的 load_checkpoint_and_dispatch
         # 注意：这里只加载非 decoder 权重，decoder 层保持 meta
         try:
@@ -111,9 +103,7 @@ class LazyModelLoader:
                 no_split_module_classes=[type(self._layers[0]).__name__],
             )
         except Exception as e:
-            logger.warning(
-                f"load_checkpoint_and_dispatch 失败（{e}），回退到手动分片加载"
-            )
+            logger.warning(f"load_checkpoint_and_dispatch 失败（{e}），回退到手动分片加载")
             self._load_non_decoder_weights_manual()
 
         logger.info("非 decoder 权重加载完成，decoder 层保持 meta 状态")
@@ -124,29 +114,20 @@ class LazyModelLoader:
         逐分片读取，过滤掉 decoder 层的键，避免将完整模型载入内存。
         """
         import os
+
         from safetensors.torch import load_file as st_load
 
         decoder_prefix = self._get_decoder_prefix()
 
-        st_files = sorted(
-            f for f in os.listdir(self.model_path) if f.endswith(".safetensors")
-        )
+        st_files = sorted(f for f in os.listdir(self.model_path) if f.endswith(".safetensors"))
         bin_files = sorted(
-            f
-            for f in os.listdir(self.model_path)
-            if f.startswith("pytorch_model") and f.endswith(".bin")
+            f for f in os.listdir(self.model_path) if f.startswith("pytorch_model") and f.endswith(".bin")
         )
         files = st_files if st_files else bin_files
         if not files:
-            raise FileNotFoundError(
-                f"在 {self.model_path} 中未找到 safetensors 或 pytorch_model.bin 文件"
-            )
+            raise FileNotFoundError(f"在 {self.model_path} 中未找到 safetensors 或 pytorch_model.bin 文件")
 
-        shard_loader = (
-            st_load
-            if st_files
-            else lambda p: torch.load(p, map_location="cpu", weights_only=True)
-        )
+        shard_loader = st_load if st_files else lambda p: torch.load(p, map_location="cpu", weights_only=True)
 
         non_decoder_sd = {}
         for fname in files:
@@ -189,27 +170,18 @@ class LazyModelLoader:
     def _load_layer_state_dict(self, idx: int, prefix: str) -> dict:
         """从 checkpoint 文件中提取单层权重。"""
         import os
+
         from safetensors.torch import load_file as st_load
 
         # 优先 safetensors，其次 pytorch_model.bin
-        st_files = sorted(
-            [f for f in os.listdir(self.model_path) if f.endswith(".safetensors")]
-        )
+        st_files = sorted([f for f in os.listdir(self.model_path) if f.endswith(".safetensors")])
         bin_files = sorted(
-            [
-                f
-                for f in os.listdir(self.model_path)
-                if f.startswith("pytorch_model") and f.endswith(".bin")
-            ]
+            [f for f in os.listdir(self.model_path) if f.startswith("pytorch_model") and f.endswith(".bin")]
         )
 
         layer_sd = {}
         files = st_files if st_files else bin_files
-        loader = (
-            st_load
-            if st_files
-            else lambda p: torch.load(p, map_location="cpu", weights_only=True)
-        )
+        loader = st_load if st_files else lambda p: torch.load(p, map_location="cpu", weights_only=True)
 
         for fname in files:
             fpath = os.path.join(self.model_path, fname)

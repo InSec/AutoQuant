@@ -1,8 +1,8 @@
+from .fake_quant import fake_quantize_activation, fake_quantize_weight
+from .hooks import ActivationCollector, CollectMode, build_collectors
 from .loader import LazyModelLoader
-from .hooks import build_collectors, ActivationCollector, CollectMode
 from .runner import RunConfig, run
-from .utils import get_data_generator, logger, timer, memory_monitor
-from .fake_quant import fake_quantize_weight, fake_quantize_activation
+from .utils import get_data_generator, logger, memory_monitor, timer
 
 __all__ = [
     "LazyModelLoader",
